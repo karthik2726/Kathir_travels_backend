@@ -1,9 +1,12 @@
 import 'reflect-metadata';
+import { NestFactory } from '@nestjs/core';
 import { Logger } from 'nestjs-pino';
-import { createNestApp } from './app.factory';
+import { AppModule } from './app.module';
+import { configureNestApp } from './app.factory';
 
 async function bootstrap() {
-  const app = await createNestApp();
+  const app = await NestFactory.create(AppModule, { bufferLogs: true, rawBody: true });
+  await configureNestApp(app);
   const port = Number(process.env.PORT ?? 4000);
   await app.listen(port, '0.0.0.0');
   const logger = app.get(Logger);

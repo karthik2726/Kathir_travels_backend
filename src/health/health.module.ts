@@ -8,12 +8,17 @@ export class RootController {
   @Public()
   @Get()
   root() {
+    const primaryWebOrigin =
+      process.env.WEB_ORIGINS?.split(',')
+        .map((origin) => origin.trim())
+        .find(Boolean) || 'http://localhost:3000';
     return {
       service: 'Kathir Travels API',
       status: 'running',
       health: '/api/v1/health/ready',
       docs: '/api/docs',
-      webApp: 'http://localhost:3000',
+      webApp: primaryWebOrigin,
+      realtime: process.env.REALTIME_URL?.trim() || null,
     };
   }
 
