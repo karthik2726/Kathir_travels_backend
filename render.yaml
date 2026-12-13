@@ -1,0 +1,40 @@
+services:
+  - type: web
+    name: kathir-travels-backend
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4000"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: kathir-travels-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: kathir-travels-redis
+          property: connectionString
+      - key: OTP_PEPPER
+        generateValue: true
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: SESSION_COOKIE_SAMESITE
+        value: none
+      - key: WEB_ORIGINS
+        sync: false
+      - key: GOOGLE_ROUTES_API_KEY
+        sync: false
+      - key: SEED_ADMIN_PHONE
+        sync: false
+  - type: redis
+    name: kathir-travels-redis
+    ipAllowList: []
+
+databases:
+  - name: kathir-travels-db
+    databaseName: kathir
+    user: kathir

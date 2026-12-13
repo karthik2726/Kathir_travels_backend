@@ -6,14 +6,30 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   private readonly logger = new Logger(PrismaService.name);
 
   async onModuleInit() {
-    const maxAttempts = 5;
+    if (!process.env.DATABASE_URL?.trim()) {
+      this.logger.error('DATABASE_URL is not configured. Database-backed routes will return 503 until set.');
+      return;
+    }
+
+    // Serverless cold starts connect lazily on first query so health endpoints never time out booting.
+    if (process.env.VERCEL === '1') {
+      return;
+    }
+
+    const maxAttempts = 3;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
         await this.$connect();
         return;
       } catch (error) {
-        if (attempt === maxAttempts) throw error;
-        const delayMs = attempt * 1000;
+        const message = error instanceof Error ? error.message : 'unknown error';
+        if (attempt === maxAttempts) {
+          this.logger.error(
+            `PostgreSQL initial connection failed (${message}); API started in degraded mode and will retry on request.`,
+          );
+          return;
+        }
+        const delayMs = attempt * 500;
         this.logger.warn(`PostgreSQL connection attempt ${attempt} failed; retrying in ${delayMs}ms.`);
         await new Promise((resolve) => setTimeout(resolve, delayMs));
       }
@@ -21,7 +37,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   }
 
   async onModuleDestroy() {
-    await this.$disconnect();
+    await this.$disconnect().catch(() => undefined);
   }
 }
 

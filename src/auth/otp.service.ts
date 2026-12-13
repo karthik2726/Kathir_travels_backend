@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectQueue } from '@nestjs/bullmq';
 import { OtpPurpose, UserRole } from '@prisma/client';
@@ -14,7 +14,7 @@ export class OtpService {
   private readonly logger=new Logger(OtpService.name);
   constructor(private readonly prisma:PrismaService,private readonly config:ConfigService,@InjectQueue('otp') private readonly queue:Queue){}
   normalizePhone(raw:string){const digits=raw.replace(/\D/g,'');return digits.length===10?`+91${digits}`:`+${digits}`}
-  private codeHash(challengeId:string,code:string){const pepper=this.config.getOrThrow<string>('OTP_PEPPER');return createHmac('sha256',pepper).update(`${challengeId}:${code}`).digest('hex')}
+  private codeHash(challengeId:string,code:string){const pepper=this.config.get<string>('OTP_PEPPER')?.trim();if(!pepper)throw new ServiceUnavailableException('OTP service is not configured.');return createHmac('sha256',pepper).update(`${challengeId}:${code}`).digest('hex')}
   async request(phoneRaw:string,purpose:OtpPurpose){const phone=this.normalizePhone(phoneRaw);const since=new Date(Date.now()-15*60_000);const recent=await this.prisma.otpChallenge.count({where:{phone,purpose,createdAt:{gte:since}}});if(recent>=5)throw new HttpException('Too many OTP requests. Please wait before trying again.',HttpStatus.TOO_MANY_REQUESTS);
     if(purpose===OtpPurpose.DRIVER_LOGIN){const driver=await this.prisma.driver.findFirst({where:{user:{phone,isActive:true}},include:{user:true}});if(!driver||driver.approval!== 'APPROVED')throw new UnauthorizedException('No approved driver is registered for this number.')}
     if(purpose===OtpPurpose.ADMIN_LOGIN){const user=await this.prisma.user.findFirst({where:{phone,isActive:true,role:{in:[UserRole.ADMIN,UserRole.SUPPORT,UserRole.FINANCE,UserRole.DISPATCH]}}});if(!user)throw new UnauthorizedException('No active administrator is registered for this number.')}

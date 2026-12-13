@@ -1,12 +1,13 @@
 import { Logger, type MessageEvent } from '@nestjs/common';
 import { OnGatewayConnection, OnGatewayDisconnect, SubscribeMessage, WebSocketGateway, WebSocketServer, ConnectedSocket, MessageBody } from '@nestjs/websockets';
 import type { Server, Socket } from 'socket.io';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { BookingStatus, OtpPurpose, UserRole } from '@prisma/client';
 import { concat, filter, interval, map, merge, of, Subject, type Observable } from 'rxjs';
 import { PrismaService } from '../database/prisma.module';
 import { SessionService, ADMIN_COOKIE, DRIVER_COOKIE, digest } from '../security/session.service';
 import type { AuthPrincipal } from '../security/security.types';
+import { isOriginAllowed } from '../common/origin';
 
 function cookieMap(raw?: string) {
   return Object.fromEntries(
@@ -34,7 +35,10 @@ type BusEnvelope = {
 @WebSocketGateway({
   namespace: '/ops',
   cors: {
-    origin: process.env.NODE_ENV !== 'production' ? true : (process.env.WEB_ORIGINS ?? 'http://localhost:3000').split(',').map((x) => x.trim()),
+    origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
+      if (isOriginAllowed(origin)) return callback(null, true);
+      return callback(new Error('Origin not allowed by WebSocket CORS policy'), false);
+    },
     credentials: true,
   },
 })
@@ -44,7 +48,11 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
   private readonly adminBus$ = new Subject<BusEnvelope>();
   private readonly driverBus$ = new Subject<BusEnvelope>();
   private readonly bookingBus$ = new Subject<BusEnvelope>();
-  private readonly liveSecret = process.env.SESSION_SECRET ?? process.env.JWT_SECRET ?? 'kathir-travels-live-stream-dev';
+  private readonly liveSecret =
+    process.env.SESSION_SECRET ||
+    process.env.JWT_SECRET ||
+    process.env.OTP_PEPPER ||
+    randomBytes(32).toString('hex');
 
   constructor(
     private readonly sessions: SessionService,
