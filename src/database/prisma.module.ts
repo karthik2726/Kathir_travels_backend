@@ -1,12 +1,26 @@
 import { Global, Injectable, Logger, Module, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 
+function resolveDatabaseUrl(): string | undefined {
+  return (
+    process.env.DATABASE_URL?.trim() ||
+    process.env.POSTGRES_PRISMA_URL?.trim() ||
+    process.env.POSTGRES_URL?.trim() ||
+    undefined
+  );
+}
+
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PrismaService.name);
 
+  constructor() {
+    const url = resolveDatabaseUrl();
+    super(url ? { datasources: { db: { url } } } : undefined);
+  }
+
   async onModuleInit() {
-    if (!process.env.DATABASE_URL?.trim()) {
+    if (!resolveDatabaseUrl()) {
       this.logger.error('DATABASE_URL is not configured. Database-backed routes will return 503 until set.');
       return;
     }
