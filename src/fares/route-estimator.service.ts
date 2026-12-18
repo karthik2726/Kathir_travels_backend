@@ -141,12 +141,7 @@ export class RouteEstimatorService {
   }
 
   async estimate(pickup: string, drop: string): Promise<RouteEstimate> {
-    const key = this.config.get<string>('GOOGLE_ROUTES_API_KEY');
-    if (!key && this.config.get<string>('NODE_ENV') === 'production') {
-      throw new ServiceUnavailableException(
-        'Route estimation is not configured. Add GOOGLE_ROUTES_API_KEY to enable fare quotes.',
-      );
-    }
+    const key = this.config.get<string>('GOOGLE_ROUTES_API_KEY')?.trim();
     try {
       return key ? await this.estimateWithGoogle(pickup, drop, key) : await this.estimateWithOsm(pickup, drop);
     } catch (error) {
