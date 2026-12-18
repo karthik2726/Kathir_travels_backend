@@ -1,4 +1,5 @@
 const { PrismaClient } = require('@prisma/client');
+const argon2 = require('argon2');
 const { randomUUID } = require('node:crypto');
 
 const permissions = [
@@ -107,27 +108,34 @@ async function main() {
 
   const prisma = new PrismaClient({ datasources: { db: { url: dbUrl } } });
   try {
-    const [tripCount, ruleCount, vehicleCount, adminRole] = await Promise.all([
+    const [tripCount, ruleCount, vehicleCount, existingAdminRole] = await Promise.all([
       prisma.standardTrip.count(),
       prisma.fareRule.count({ where: { category: 'SEDAN', isActive: true } }),
       prisma.vehicle.count({ where: { isActive: true } }),
       prisma.role.findUnique({ where: { name: 'ADMIN' } }),
     ]);
 
-    if (tripCount >= standardTrips.length && ruleCount >= sedanRules.length && vehicleCount > 0 && adminRole) {
-      console.log(`[ensure-catalog] Catalog already initialized (${tripCount} trips, ${ruleCount} sedan rules, ${vehicleCount} vehicles).`);
-      return;
-    }
+    const catalogReady =
+      tripCount >= standardTrips.length &&
+      ruleCount >= sedanRules.length &&
+      vehicleCount > 0 &&
+      Boolean(existingAdminRole);
 
-    const role = await prisma.role.upsert({
-      where: { name: 'ADMIN' },
-      create: { name: 'ADMIN', description: 'Full platform administration' },
-      update: { description: 'Full platform administration' },
-    });
+    let role = existingAdminRole;
+    if (!catalogReady) {
+      role = await prisma.role.upsert({
+        where: { name: 'ADMIN' },
+        create: { name: 'ADMIN', description: 'Full platform administration' },
+        update: { description: 'Full platform administration' },
+      });
 
-    const createdPerms = await Promise.all(
-      permissions.map((key) => prisma.permission.upsert({ where: { key }, create: { key }, update: {} })),
-    );
+      const createdPerms = await Promise.all(
+        permissions.map((key) => prisma.permission.upsert({ where: { key }, create: { key }, update: {} })),
+      );
+      await prisma.rolePermission.createMany({
+        data: createdPerms.map((permission) => ({ roleId: role.id, permissionId: permission.id })),
+        skipDuplicates: true,
+      });
     await prisma.rolePermission.createMany({
       data: createdPerms.map((permission) => ({ roleId: role.id, permissionId: permission.id })),
       skipDuplicates: true,
@@ -213,6 +221,82 @@ async function main() {
     }
 
     console.log(`[ensure-catalog] Seeded ${standardTrips.length} standard trips, ${sedanRules.length} Sedan Rs 12/km rules, ${starterVehicles.length} vehicles, and ADMIN permissions.`);
+    } else {
+      console.log(`[ensure-catalog] Catalog already initialized (${tripCount} trips, ${ruleCount} sedan rules, ${vehicleCount} vehicles).`);
+    }
+
+    const adminPhone = process.env.SEED_ADMIN_PHONE?.trim();
+    const adminPassword = process.env.SEED_ADMIN_PASSWORD?.trim();
+    if (adminPhone && adminPassword && role) {
+      const adminName = process.env.SEED_ADMIN_NAME?.trim() || 'Platform Administrator';
+      const existingAdmin = await prisma.user.findUnique({ where: { phone: adminPhone } });
+      const adminHash = existingAdmin?.passwordHash ? null : await argon2.hash(adminPassword);
+      const adminUser = await prisma.user.upsert({
+        where: { phone: adminPhone },
+        create: {
+          phone: adminPhone,
+          email: 'admin@kathirtravels.in',
+          displayName: adminName,
+          passwordHash: adminHash ?? (await argon2.hash(adminPassword)),
+          city: 'Coimbatore',
+          role: 'ADMIN',
+        },
+        update: {
+          displayName: adminName,
+          role: 'ADMIN',
+          isActive: true,
+          email: existingAdmin?.email ?? 'admin@kathirtravels.in',
+          ...(existingAdmin?.passwordHash ? {} : { passwordHash: adminHash }),
+        },
+      });
+      await prisma.userRoleBinding.upsert({
+        where: { userId_roleId: { userId: adminUser.id, roleId: role.id } },
+        create: { userId: adminUser.id, roleId: role.id },
+        update: {},
+      });
+      console.log(`[ensure-catalog] Ensured ADMIN user ${adminUser.id} and role binding.`);
+    }
+
+    if (process.env.SEED_DEMO_ACCOUNTS === 'true') {
+      const sedan = await prisma.vehicle.findUnique({ where: { registration: 'TN 38 AB 1234' } });
+      const sedan2 = await prisma.vehicle.findUnique({ where: { registration: 'TN 38 CD 2345' } });
+      const suv = await prisma.vehicle.findUnique({ where: { registration: 'TN 37 CD 5678' } });
+      const starterDrivers = [
+        { phone: '+919876543212', email: 'driver@kathirtravels.in', displayName: 'Arun Kumar', driverCode: 'DRV-1042', licenseNumber: 'TN38-20190012345', vehicleId: sedan?.id },
+        { phone: '+919876543213', email: 'driver2@kathirtravels.in', displayName: 'Karthik Raja', driverCode: 'DRV-1043', licenseNumber: 'TN38-20200054321', vehicleId: sedan2?.id },
+        { phone: '+919876543214', email: 'driver3@kathirtravels.in', displayName: 'Senthil Nathan', driverCode: 'DRV-1044', licenseNumber: 'TN37-20180067890', vehicleId: suv?.id },
+      ];
+      const driverPassword = process.env.SEED_DRIVER_PASSWORD?.trim() || 'Driver@123';
+      let driverHash = null;
+      for (const drv of starterDrivers) {
+        const existing = await prisma.user.findUnique({ where: { phone: drv.phone } });
+        if (!existing) {
+          if (!driverHash) driverHash = await argon2.hash(driverPassword);
+          const driverUser = await prisma.user.create({
+            data: {
+              phone: drv.phone,
+              email: drv.email,
+              displayName: drv.displayName,
+              passwordHash: driverHash,
+              city: 'Coimbatore',
+              role: 'DRIVER',
+            },
+          });
+          await prisma.driver.create({
+            data: {
+              userId: driverUser.id,
+              driverCode: drv.driverCode,
+              licenseNumber: drv.licenseNumber,
+              licenseVerifiedAt: new Date(),
+              approval: 'APPROVED',
+              isOnline: true,
+              vehicleId: drv.vehicleId,
+            },
+          });
+        }
+      }
+      console.log('[ensure-catalog] Ensured starter demo driver accounts.');
+    }
   } finally {
     await prisma.$disconnect();
   }
