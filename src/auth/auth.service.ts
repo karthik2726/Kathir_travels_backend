@@ -53,7 +53,13 @@ export class AuthService {
     if(!user)throw new NotFoundException('User not found.');
     const bookings=await this.prisma.booking.findMany({
       where:{OR:[{userId:user.id},{contact:{phone:user.phone}}]},
-      include:{vehicle:true,assignedDriver:{include:{user:true}}},
+      include:{
+        vehicle:true,
+        assignedDriver:{include:{user:true}},
+        trip:true,
+        contact:true,
+        statusEvents:{orderBy:{createdAt:'asc'}},
+      },
       orderBy:{createdAt:'desc'},
       take:25,
     });
@@ -67,12 +73,28 @@ export class AuthService {
         pickup:b.pickupAddress,
         destination:b.dropAddress,
         pickupAt:b.pickupAt.toISOString(),
+        returnAt:b.returnAt?.toISOString()??null,
+        passengerCount:b.passengerCount,
+        luggage:b.luggageRequirement,
         vehicleCategory:b.category,
+        vehicleModel:b.vehicle?.makeModel??null,
         vehicleRegistration:b.vehicle?.registration??null,
         driverName:b.assignedDriver?.user.displayName??null,
+        driverPhone:b.assignedDriver?.user.phone??null,
+        driverCode:b.assignedDriver?.driverCode??null,
+        customerName:b.contact?.name??user.displayName,
+        customerPhone:b.contact?.phone??user.phone,
+        tripStartedAt:b.trip?.startedAt?.toISOString()??null,
+        tripCompletedAt:b.trip?.completedAt?.toISOString()??null,
+        fareBreakdown:b.fareBreakdown,
         totalFare:Number(b.totalFare),
         paymentStatus:b.paymentStatus,
         createdAt:b.createdAt.toISOString(),
+        statusTimeline:b.statusEvents.map(ev=>({
+          status:ev.toStatus,
+          at:ev.createdAt.toISOString(),
+          note:ev.reason??null,
+        })),
       })),
     };
   }
@@ -81,7 +103,13 @@ export class AuthService {
     if(!user)throw new NotFoundException('User not found.');
     const b=await this.prisma.booking.findFirst({
       where:{reference:reference.toUpperCase(),OR:[{userId:user.id},{contact:{phone:user.phone}}]},
-      include:{contact:true,vehicle:true,assignedDriver:{include:{user:true}}},
+      include:{
+        contact:true,
+        vehicle:true,
+        assignedDriver:{include:{user:true}},
+        trip:true,
+        statusEvents:{orderBy:{createdAt:'asc'}},
+      },
     });
     if(!b)throw new NotFoundException('Booking not found.');
     return {
@@ -95,11 +123,28 @@ export class AuthService {
       passengerCount:b.passengerCount,
       luggage:b.luggageRequirement,
       vehicleCategory:b.category,
+      vehicleModel:b.vehicle?.makeModel??null,
       vehicleRegistration:b.vehicle?.registration??null,
-      driver:b.assignedDriver?{name:b.assignedDriver.user.displayName,phone:b.assignedDriver.user.phone,vehicleRegistration:b.vehicle?.registration??''}:null,
+      driver:b.assignedDriver?{
+        name:b.assignedDriver.user.displayName,
+        phone:b.assignedDriver.user.phone,
+        code:b.assignedDriver.driverCode,
+        vehicleRegistration:b.vehicle?.registration??'',
+        vehicleModel:b.vehicle?.makeModel??null,
+      }:null,
       customerName:b.contact.name,
+      customerPhone:b.contact.phone,
+      tripStartedAt:b.trip?.startedAt?.toISOString()??null,
+      tripCompletedAt:b.trip?.completedAt?.toISOString()??null,
+      fareBreakdown:b.fareBreakdown,
       estimatedFare:Number(b.totalFare),
       paymentStatus:b.paymentStatus,
+      createdAt:b.createdAt.toISOString(),
+      statusTimeline:b.statusEvents.map(ev=>({
+        status:ev.toStatus,
+        at:ev.createdAt.toISOString(),
+        note:ev.reason??null,
+      })),
     };
   }
   async updateProfile(userId:string,dto:UpdateProfileDto){

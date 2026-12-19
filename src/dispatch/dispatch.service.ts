@@ -141,6 +141,9 @@ export class DispatchService {
     this.realtime.publishBookingStatus(result.id, result.reference, result.status, {
       driverId,
       driverName: assignment.driver.user.displayName,
+      driverPhone: assignment.driver.user.phone,
+      driverCode: assignment.driver.driverCode,
+      vehicleModel: assignment.driver.vehicle?.makeModel ?? null,
       vehicleRegistration: assignment.driver.vehicle?.registration ?? null,
       userId: result.userId,
     });
@@ -232,6 +235,8 @@ export class DispatchService {
       driverId,
       driverName: driver.user.displayName,
       driverPhone: driver.user.phone,
+      driverCode: driver.driverCode,
+      vehicleModel: driver.vehicle.makeModel,
       vehicleRegistration: driver.vehicle.registration,
       userId: row.userId,
     });
