@@ -35,8 +35,23 @@ export class AuthService {
   async loginWithPassword(dto:LoginDto,allowedRoles:UserRole[]){
     const raw=dto.identifier.trim();
     const isEmail=raw.includes('@');
-    const where=isEmail?{email:raw.toLowerCase()}:{phone:this.otp.normalizePhone(raw)};
-    const user=await this.prisma.user.findUnique({where,include:{driver:{include:{vehicle:true}},roleBindings:{include:{role:{include:{permissions:{include:{permission:true}}}}}}}});
+    const digits=raw.replace(/\D/g,'');
+    const include={driver:{include:{vehicle:true}},roleBindings:{include:{role:{include:{permissions:{include:{permission:true}}}}}}};
+    let user=null;
+    if(isEmail){
+      user=await this.prisma.user.findUnique({where:{email:raw.toLowerCase()},include});
+    }else if(!/[a-zA-Z]/.test(raw)&&digits.length>=10){
+      const normalized=this.otp.normalizePhone(raw);
+      user=await this.prisma.user.findUnique({where:{phone:normalized},include});
+      if(!user&&digits.length===10){
+        user=await this.prisma.user.findUnique({where:{phone:digits},include});
+      }
+    }else if(allowedRoles.includes(UserRole.DRIVER)){
+      const drv=await this.prisma.driver.findUnique({where:{driverCode:raw.toUpperCase()},include:{user:true,vehicle:true}});
+      if(drv){
+        user=await this.prisma.user.findUnique({where:{id:drv.userId},include});
+      }
+    }
     if(!user||!user.isActive||!user.passwordHash)throw new UnauthorizedException('Invalid mobile/email or password.');
     const valid=await argon2.verify(user.passwordHash,dto.password);
     if(!valid)throw new UnauthorizedException('Invalid mobile/email or password.');

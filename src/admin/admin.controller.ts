@@ -15,8 +15,8 @@ class AssignDto { @IsString() driverId!:string }
 class VehicleAssignmentDto { @IsString() vehicleId!:string }
 class CancelDto { @IsString() @MaxLength(500) reason!:string }
 class ManualBookingDto { @IsString() customerName!:string; @Matches(/^(?:\+91)?[6-9]\d{9}$/) mobile!:string; @IsEnum(BookingType) type!:BookingType; @IsString() pickup!:string; @IsString() drop!:string; @IsString() pickupAt!:string; @IsOptional() @IsString() returnAt?:string; @Type(()=>Number) @IsInt() @Min(1) passengerCount!:number; @IsString() luggageRequirement!:string; @IsEnum(VehicleCategory) category!:VehicleCategory; @IsString() quoteId!:string }
-class DriverDto { @IsString() @MaxLength(30) driverCode!:string; @IsString() @MaxLength(120) name!:string; @IsString() phone!:string; @IsString() @MaxLength(60) licenseNumber!:string; @IsOptional() @IsString() email?:string }
-class DriverUpdateDto { @IsOptional() @IsString() @MaxLength(120) name?:string; @IsOptional() @IsString() phone?:string; @IsOptional() @IsString() email?:string; @IsOptional() @IsString() licenseNumber?:string; @IsOptional() @IsString() @MaxLength(500) profilePhotoUrl?:string }
+class DriverDto { @IsString() @MaxLength(30) driverCode!:string; @IsString() @MaxLength(120) name!:string; @IsString() phone!:string; @IsString() @MaxLength(60) licenseNumber!:string; @IsOptional() @IsString() email?:string; @IsOptional() @IsString() @MaxLength(100) password?:string }
+class DriverUpdateDto { @IsOptional() @IsString() @MaxLength(120) name?:string; @IsOptional() @IsString() phone?:string; @IsOptional() @IsString() email?:string; @IsOptional() @IsString() licenseNumber?:string; @IsOptional() @IsString() @MaxLength(500) profilePhotoUrl?:string; @IsOptional() @IsString() @MaxLength(100) password?:string }
 class ActiveDto { @IsBoolean() isActive!:boolean }
 class DocumentDto { @IsString() @MaxLength(40) type!:string; @IsString() @MaxLength(500) objectKey!:string; @IsOptional() @IsString() expiresAt?:string }
 class VerifyDto { @IsBoolean() verified!:boolean }
